@@ -2,8 +2,10 @@ import Link from 'next/link';
 import { ChefHat, ShoppingCart, CalendarDays, CalendarRange, Sparkles, type LucideIcon } from 'lucide-react';
 import ThemeToggle from './ThemeToggle';
 import HeaderAuthArea from './HeaderAuthArea';
+import HeaderNavLink from './HeaderNavLink';
 import { FEATURES } from '@/lib/features';
 
+// Every page here except the timeline needs an account (see middleware.ts).
 const NAV: { href: string; label: string; icon: LucideIcon; enabled: boolean }[] = [
   { href: '/kitchen-ai', label: 'AI Kitchen', icon: Sparkles, enabled: true },
   { href: '/meal-plan', label: 'Meal Planner', icon: CalendarRange, enabled: FEATURES.mealPlanner },
@@ -30,15 +32,9 @@ export default function SiteHeader() {
 
         <div className="flex items-center gap-1">
           {links.map(({ href, label, icon: Icon }) => (
-            <Link
-              key={href}
-              href={href}
-              title={label}
-              aria-label={label}
-              className="p-2 rounded-lg text-ink-muted hover:text-ink hover:bg-surface-hover transition-colors duration-150"
-            >
+            <HeaderNavLink key={href} href={href} label={label}>
               <Icon size={18} />
-            </Link>
+            </HeaderNavLink>
           ))}
           <ThemeToggle />
           <HeaderAuthArea />

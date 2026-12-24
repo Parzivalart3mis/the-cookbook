@@ -1,6 +1,11 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  experimental: {
+    // Lets React's <ViewTransition> animate route changes (a recipe card
+    // growing into its page). Browsers without the API just navigate as before.
+    viewTransition: true,
+  },
   images: {
     remotePatterns: [
       // Notion internal file uploads (S3)

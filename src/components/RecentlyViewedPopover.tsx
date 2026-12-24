@@ -59,7 +59,7 @@ export default function RecentlyViewedPopover() {
         title="Recently viewed"
         aria-label="Recently viewed recipes"
         className={cn(
-          'flex items-center gap-1.5 rounded-lg border px-3 py-2 text-sm transition-colors duration-150 shrink-0',
+          'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border transition-colors duration-150',
           open
             ? 'border-accent/50 bg-accent-light text-accent'
             : 'border-border bg-surface-card text-ink-muted hover:border-accent/30 hover:text-ink'

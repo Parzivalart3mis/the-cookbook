@@ -2,12 +2,13 @@
 
 import { useState, useMemo, useRef, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { Search, X, ChefHat, ChevronDown, Check, Wand2, SlidersHorizontal, Star } from 'lucide-react';
+import { X, ChefHat, ChevronDown, Check, Wand2, SlidersHorizontal, Star } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '@clerk/nextjs';
 import type { RecipeSummary, Nutrition } from '@/lib/notion';
 import { cn } from '@/lib/cn';
 import RecipeGrid from './RecipeGrid';
+import SearchUnroll, { UNROLL_TIMING } from './SearchUnroll';
 import MealQueueShelf from './MealQueueShelf';
 import RecentlyViewedPopover from './RecentlyViewedPopover';
 import { useFavorites } from './FavoritesProvider';
@@ -54,6 +55,7 @@ export default function RecipeSearch({
   const [surpriseOpen, setSurpriseOpen]       = useState(false);
   const [surpriseMsg, setSurpriseMsg]         = useState<string | null>(null);
   const [favoritesOnly, setFavoritesOnly]     = useState(false);
+  const [searchOpen, setSearchOpen]           = useState(false);
   const filterRef   = useRef<HTMLDivElement>(null);
   const surpriseRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
@@ -102,6 +104,8 @@ export default function RecipeSearch({
     selectedMeals.size + selectedTags.size + (servingBucket ? 1 : 0) + (nutritionFilter ? 1 : 0);
   const hasActiveFilters = totalActiveBadge > 0;
   const hasQuery         = query.trim().length > 0;
+  // Text in the field keeps it unrolled, so the active search is always visible.
+  const searchExpanded   = searchOpen || query.length > 0;
 
   const filtered = useMemo(() => {
     let result = recipes;
@@ -167,53 +171,36 @@ export default function RecipeSearch({
     <div>
       <MealQueueShelf />
 
-      {/* Row 1 — search bar only */}
+      {/*
+        One toolbar. The search icon sits at its start and unrolls into the
+        field: on phones the field takes the whole row and the buttons slide
+        down beneath it; from `sm` up the buttons slide right to make room.
+        The padding here moves in step with the field's width.
+      */}
       <motion.div
         initial={{ opacity: 0, y: -10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.4, ease }}
-        className="mb-2"
+        className={cn(
+          'relative mb-6 flex min-h-9 flex-wrap items-center gap-2 transition-[padding]',
+          UNROLL_TIMING,
+          searchExpanded ? 'pl-0 pt-11 sm:pl-[20.5rem] sm:pt-0' : 'pl-11 pt-0',
+        )}
       >
-        <div className="relative">
-          <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-faint" />
-          <input
-            type="search"
-            placeholder="Search recipes…"
-            value={query}
-            onChange={e => setQuery(e.target.value)}
-            className="w-full rounded-lg border border-border bg-surface-card py-2 pl-9 pr-8 text-sm text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20 transition-colors duration-150"
-          />
-          <AnimatePresence>
-            {hasQuery && (
-              <motion.button
-                initial={{ opacity: 0, scale: 0.7 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.7 }}
-                transition={{ duration: 0.15 }}
-                onClick={() => setQuery('')}
-                aria-label="Clear search"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-faint hover:text-ink transition-colors duration-150"
-              >
-                <X size={14} />
-              </motion.button>
-            )}
-          </AnimatePresence>
-        </div>
-      </motion.div>
+        <SearchUnroll
+          value={query}
+          onChange={setQuery}
+          open={searchExpanded}
+          onOpenChange={setSearchOpen}
+        />
 
-      {/* Row 2 — Filter + Wand + History */}
-      <motion.div
-        initial={{ opacity: 0, y: -8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.4, delay: 0.06, ease }}
-        className="mb-6 flex items-center gap-2"
-      >
         {/* Unified Filter dropdown */}
         <div ref={filterRef} className="relative">
           <button
             onClick={() => setFilterOpen(o => !o)}
+            aria-expanded={filterOpen}
             className={cn(
-              'flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent',
+              'flex h-9 items-center gap-1.5 rounded-lg border px-3 text-sm font-medium transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent',
               filterOpen || hasActiveFilters
                 ? 'border-accent/50 bg-accent-light text-accent'
                 : 'border-border bg-surface-card text-ink-muted hover:border-accent/30 hover:text-ink'
@@ -377,8 +364,9 @@ export default function RecipeSearch({
             onClick={() => { setSurpriseOpen(o => !o); setSurpriseMsg(null); }}
             title="Surprise me"
             aria-label="Pick a random recipe"
+            aria-expanded={surpriseOpen}
             className={cn(
-              'flex items-center justify-center rounded-lg border p-1.5 transition-colors duration-150',
+              'flex h-9 w-9 items-center justify-center rounded-lg border transition-colors duration-150',
               surpriseOpen
                 ? 'border-accent/50 bg-accent-light text-accent'
                 : 'border-border bg-surface-card text-ink-muted hover:border-accent/30 hover:text-ink'
@@ -437,7 +425,7 @@ export default function RecipeSearch({
             aria-label="Show only favorite recipes"
             aria-pressed={favoritesActive}
             className={cn(
-              'flex items-center gap-1.5 rounded-lg border px-3 py-2 text-sm transition-colors duration-150 shrink-0',
+              'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border transition-colors duration-150',
               favoritesActive
                 ? 'border-accent/50 bg-accent-light text-accent'
                 : 'border-border bg-surface-card text-ink-muted hover:border-accent/30 hover:text-ink'

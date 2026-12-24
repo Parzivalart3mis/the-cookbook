@@ -57,6 +57,9 @@ export default function RootLayout({
     <ClerkProvider>
       <html
         lang="en"
+        // The landing page scrolls smoothly (see globals.css); this tells Next
+        // to still jump, not glide, when the route changes.
+        data-scroll-behavior="smooth"
         className={`${fraunces.variable} ${inter.variable}`}
         suppressHydrationWarning
       >

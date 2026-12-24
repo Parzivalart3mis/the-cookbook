@@ -1,5 +1,6 @@
 'use client';
 
+import { ViewTransition, useRef, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { motion, useReducedMotion } from 'framer-motion';
@@ -8,6 +9,7 @@ import type { RecipeSummary } from '@/lib/notion';
 import { useQueue } from './QueueProvider';
 import { useFavorites } from './FavoritesProvider';
 import { useAuth } from '@clerk/nextjs';
+import { recipeCoverName, recipeSheetName, rememberOpenedCover } from '@/lib/view-transitions';
 
 const ease = [0.22, 1, 0.36, 1] as const;
 
@@ -43,6 +45,9 @@ export default function RecipeCard({
   const { isFavorite, toggleFavorite, isSaving: favoritesSaving, isLoaded: favoritesLoaded } = useFavorites();
   const favorited = isFavorite(recipe.slug);
   const reduced = useReducedMotion();
+  const coverRef = useRef<HTMLImageElement>(null);
+  // Covers are hotlinked from other sites and some stop serving them.
+  const [coverFailed, setCoverFailed] = useState(false);
 
   function handleFavorite(e: React.MouseEvent) {
     e.preventDefault();
@@ -82,7 +87,11 @@ export default function RecipeCard({
         card, so the card is clickable while tags and the queue button stay
         independently focusable. Wrapping everything in one <Link> would nest
         anchors, which is invalid HTML and unusable with a screen reader.
+
+        The card shares a view-transition name with the recipe page, so opening
+        it grows the card into the page (and going back shrinks it again).
       */}
+      <ViewTransition name={recipeSheetName(recipe.slug)} share="recipe-sheet" default="none">
       <motion.article
         whileHover={reduced ? undefined : { y: -6, scale: 1.018 }}
         whileTap={reduced ? undefined : { scale: 0.97 }}
@@ -90,12 +99,17 @@ export default function RecipeCard({
         className="group relative h-full overflow-hidden rounded-xl border border-border bg-surface-card shadow-card transition-[border-color,box-shadow] duration-200 focus-within:border-accent/40 hover:border-accent/30 hover:shadow-card-hover"
       >
         {/* Cover — fixed aspect box prevents the layout shift raw <img> caused */}
-        <div className="relative h-36 w-full overflow-hidden bg-accent-light">
-          {recipe.coverImage ? (
+        {/* Named on its own so the photo travels to the page's hero slot
+            instead of fading out with the rest of the card. */}
+        <ViewTransition name={recipeCoverName(recipe.slug)} share="recipe-cover" default="none">
+        <div className="relative h-36 w-full overflow-hidden rounded-t-xl bg-accent-light">
+          {recipe.coverImage && !coverFailed ? (
             <Image
+              ref={coverRef}
               src={recipe.coverImage}
               alt=""
               fill
+              onError={() => setCoverFailed(true)}
               sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
               className="object-cover transition-transform duration-300 group-hover:scale-105"
             />
@@ -105,11 +119,13 @@ export default function RecipeCard({
             </div>
           )}
         </div>
+        </ViewTransition>
 
         <div className="p-5">
           <h3 className="mb-3 pr-6 font-display text-lg font-semibold leading-snug text-ink transition-colors duration-150 group-hover:text-accent">
             <Link
               href={`/recipes/${recipe.slug}`}
+              onClick={() => rememberOpenedCover(recipe.slug, coverRef.current?.currentSrc)}
               className="rounded outline-none after:absolute after:inset-0 after:content-[''] focus-visible:underline focus-visible:decoration-accent focus-visible:decoration-2 focus-visible:underline-offset-4"
             >
               {recipe.name}
@@ -197,6 +213,7 @@ export default function RecipeCard({
           </div>
         )}
       </motion.article>
+      </ViewTransition>
     </motion.div>
   );
 }

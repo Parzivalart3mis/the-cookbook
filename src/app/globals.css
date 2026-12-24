@@ -60,7 +60,11 @@
 }
 
 /* ─── Base styles ─── */
-html {
+/* Smooth scrolling only where there are in-page anchors (the landing page).
+   Set globally it also animated route changes and the browser's scroll
+   restoration: opening a recipe glided up and stopped short under the header,
+   and going back glided all the way down the grid again. */
+html:has(.landing) {
   scroll-behavior: smooth;
 }
 
@@ -120,11 +124,15 @@ body {
 }
 
 /* ─── Accessibility: one visible focus ring for everything ───
-   `:where()` keeps specificity at 0 so components can still override. */
-:where(a, button, input, textarea, select, summary, [tabindex]):focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-  border-radius: 0.375rem;
+   In the base layer so components can still override it: outside a layer this
+   rule beat every Tailwind utility, which squared off pills and rounded
+   buttons on focus and drew a second outline inside inputs that set their own. */
+@layer base {
+  :where(a, button, input, textarea, select, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: 0.375rem;
+  }
 }
 
 /* Screen-reader-only text (used for page <h1>s that are visually redundant) */
@@ -382,6 +390,131 @@ body {
   }
 }
 
+/* ─── Recipe card → recipe page ───
+   The card and the page's content column share a view-transition name
+   (see RecipeCard and recipes/[slug]/page). The browser moves and resizes one
+   box between the two; these rules make that box read as a sheet of paper
+   growing out of the card: clipped, rounded, opaque, briefly lifted. */
+::view-transition-group(.recipe-sheet) {
+  animation-duration: 460ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+::view-transition-image-pair(.recipe-sheet) {
+  overflow: clip;
+  border-radius: 0.75rem;
+  background-color: var(--surface);
+  animation: recipe-sheet-lift 460ms ease-out both;
+}
+
+/* The outgoing side leaves quickly so the two layouts never fight… */
+::view-transition-old(.recipe-sheet) {
+  animation: vt-fade 140ms ease-in both reverse;
+}
+
+/* …and the incoming side arrives once the sheet has some room. */
+::view-transition-new(.recipe-sheet) {
+  animation: vt-fade 300ms ease-out 110ms both;
+}
+
+/* The photo keeps its own box, so it stays solid and travels from the card's
+   cover to the page's hero slot. Both ends fill that box (they are different
+   crops of the same picture) and cross-fade as it grows. */
+::view-transition-group(.recipe-cover) {
+  animation-duration: 460ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+::view-transition-image-pair(.recipe-cover) {
+  overflow: clip;
+  border-radius: 1rem;
+}
+
+::view-transition-old(.recipe-cover),
+::view-transition-new(.recipe-cover) {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Hold the outgoing photo for most of the move and swap near the end: the
+   incoming one may not have painted in the first frames, and fading to an
+   empty box would wash the picture out mid-flight. */
+::view-transition-old(.recipe-cover) {
+  animation: vt-fade 180ms ease-in-out 260ms both reverse;
+}
+
+::view-transition-new(.recipe-cover) {
+  animation: vt-fade 180ms ease-in-out 260ms both;
+}
+
+/* The browse view around the card dissolves rather than vanishing. */
+::view-transition-old(.page-fade-out) {
+  animation: vt-fade 200ms ease-in both reverse;
+}
+
+::view-transition-new(.page-fade-in) {
+  animation: vt-fade 280ms ease-out 80ms both;
+}
+
+@keyframes vt-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes recipe-sheet-lift {
+  0% {
+    box-shadow: 0 6px 18px 0 rgb(28 14 4 / 0.1);
+  }
+  45% {
+    box-shadow: 0 24px 60px -8px rgb(28 14 4 / 0.28);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgb(28 14 4 / 0);
+  }
+}
+
+/* ─── Theme switch: the new theme spreads out from the toggle ───
+   ThemeToggle sets --theme-x/y/r (the button's centre and the distance to the
+   farthest corner) and adds .theme-reveal for the length of the transition. */
+html.theme-reveal::view-transition-old(root) {
+  animation: none;
+  z-index: 0;
+}
+
+html.theme-reveal::view-transition-new(root) {
+  animation: theme-reveal 560ms cubic-bezier(0.4, 0, 0.2, 1) both;
+  mix-blend-mode: normal;
+  z-index: 1;
+}
+
+@keyframes theme-reveal {
+  from {
+    clip-path: circle(0px at var(--theme-x, 50%) var(--theme-y, 0px));
+  }
+  to {
+    clip-path: circle(var(--theme-r, 150vmax) at var(--theme-x, 50%) var(--theme-y, 0px));
+  }
+}
+
+/* Per-element colour fades would lag behind the edge of the circle. */
+html.theme-reveal *,
+html.theme-reveal *::before,
+html.theme-reveal *::after {
+  transition: none !important;
+}
+
+/* The search field draws its own clear button. */
+input[type='search']::-webkit-search-cancel-button,
+input[type='search']::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
 /* ─── Reduced motion ─── */
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -390,5 +523,14 @@ body {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+
+  /* View transitions: swap instantly instead of moving. */
+  ::view-transition-group(*),
+  ::view-transition-image-pair(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
   }
 }

@@ -1,3 +1,4 @@
+import { ViewTransition } from 'react';
 import { notFound, permanentRedirect } from 'next/navigation';
 import Link from 'next/link';
 import { getAllRecipes, getRecipeBySlug } from '@/lib/notion';
@@ -11,6 +12,7 @@ import RecipeNotes from '@/components/RecipeNotes';
 import RecipeImageSection from '@/components/RecipeImageSection';
 import VoiceAssistant from '@/components/VoiceAssistant';
 import { recipeReferenceKeys } from '@/lib/recipe-identity';
+import { recipeSheetName } from '@/lib/view-transitions';
 
 export const revalidate = 60;
 
@@ -45,8 +47,12 @@ export default async function RecipePage({
   if (slug !== recipe.slug) permanentRedirect(`/recipes/${recipe.slug}`);
 
   return (
-    <MotionPage className="mx-auto max-w-2xl px-4 sm:px-6 py-10 sm:py-14">
+    <>
+      {/* Fixed-position pieces stay outside the morphing column. */}
       <ReadingProgress />
+      {/* Same name as the recipe's card on the browse grid: the card grows into this column. */}
+      <ViewTransition name={recipeSheetName(recipe.slug)} share="recipe-sheet" default="none">
+    <MotionPage className="mx-auto max-w-2xl px-4 sm:px-6 py-10 sm:py-14">
       <BackLink />
 
       {/* Hero image + image manager (client component for instant updates) */}
@@ -123,7 +129,9 @@ export default async function RecipePage({
         <RecipeNotes key={recipe.id} slug={recipe.slug} />
       </MotionItem>
 
-      <VoiceAssistant blocks={recipe.blocks} recipeName={recipe.name} />
     </MotionPage>
+      </ViewTransition>
+      <VoiceAssistant blocks={recipe.blocks} recipeName={recipe.name} />
+    </>
   );
 }

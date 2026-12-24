@@ -33,7 +33,7 @@ export function RecipeCardSkeleton() {
 /** Matches RecipeGrid's responsive columns. */
 export function RecipeGridSkeleton({ count = 6 }: { count?: number }) {
   return (
-    <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {Array.from({ length: count }, (_, i) => (
         <RecipeCardSkeleton key={i} />
       ))}
@@ -41,16 +41,16 @@ export function RecipeGridSkeleton({ count = 6 }: { count?: number }) {
   );
 }
 
-/** Matches the browse page: count line, search bar, filter row, grid. */
+/** Matches the browse page: count line, toolbar (search icon + filters), grid. */
 export function BrowseSkeleton() {
   return (
     <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
-      <Skeleton className="mb-3 h-6 w-48" />
-      <Skeleton className="mb-2 h-9 w-full rounded-lg" />
+      <Skeleton className="mb-3 h-7 w-48" />
       <div className="mb-6 flex gap-2">
-        <Skeleton className="h-8 w-24 rounded-lg" />
-        <Skeleton className="h-8 w-8 rounded-lg" />
-        <Skeleton className="h-8 w-8 rounded-lg" />
+        <Skeleton className="h-9 w-9 rounded-lg" />
+        <Skeleton className="h-9 w-24 rounded-lg" />
+        <Skeleton className="h-9 w-9 rounded-lg" />
+        <Skeleton className="h-9 w-9 rounded-lg" />
       </div>
       <RecipeGridSkeleton />
     </div>

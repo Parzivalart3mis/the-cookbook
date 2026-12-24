@@ -1,3 +1,4 @@
+import { ViewTransition } from 'react';
 import { getAllRecipes, type RecipeSummary } from '@/lib/notion';
 import RecipeSearch from '@/components/RecipeSearch';
 import { ChefHat } from 'lucide-react';
@@ -17,6 +18,9 @@ export default async function RecipeBrowser({ tag }: { tag?: string }) {
   }
 
   return (
+    // Fades the whole browse view out and in on navigation, so the rest of the
+    // grid dissolves while an opened card grows into its recipe page.
+    <ViewTransition enter="page-fade-in" exit="page-fade-out" default="none">
     <div className="mx-auto max-w-5xl px-4 sm:px-6 py-6">
       {/* Page needs one h1 for document outline; the count line below is the
           visible equivalent, so this stays screen-reader only. */}
@@ -55,5 +59,6 @@ export default async function RecipeBrowser({ tag }: { tag?: string }) {
         <RecipeSearch recipes={recipes} initialTag={tag} />
       )}
     </div>
+    </ViewTransition>
   );
 }

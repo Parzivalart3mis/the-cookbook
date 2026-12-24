@@ -1,11 +1,14 @@
 'use client';
 
-import { useState } from 'react';
+import { ViewTransition, useState } from 'react';
 import { ImageIcon, X, Loader2, Check, Link2, RefreshCw, AlertCircle } from 'lucide-react';
 import { useOwnerAccess } from './useOwnerAccess';
 import { useRouter } from 'next/navigation';
+import { recallOpenedCover, recipeCoverName } from '@/lib/view-transitions';
 
 type Mode = 'url' | 'unsplash';
+
+function ignoreLoad() {}
 
 type Photo = {
   id: string;
@@ -30,6 +33,11 @@ export default function RecipeImageSection({
   const router = useRouter();
 
   const [image, setImage] = useState<string | null>(initialImage);
+  // The smaller copy of this photo that the card already had on screen, if the
+  // visitor came from the grid. Null on a direct load (and on the server).
+  const [preview] = useState(() => recallOpenedCover(slug));
+  // The address that failed, so a replacement image gets its own chance.
+  const [failedImage, setFailedImage] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<Mode>('url');
 
@@ -50,9 +58,11 @@ export default function RecipeImageSection({
     setError(null);
     try {
       const res = await fetch(`/api/unsplash?q=${encodeURIComponent(recipeName + ' food dish')}`);
-      const data = await res.json();
-      if ((data.photos ?? []).length === 0) setError('No photos found — try a custom URL instead');
-      setPhotos(data.photos ?? []);
+      const data = await res.json().catch(() => ({}));
+      const found: Photo[] = Array.isArray(data.photos) ? data.photos : [];
+      if (!res.ok) setError(data.error ?? `Image search failed (${res.status})`);
+      else if (found.length === 0) setError('No photos found — try a custom URL instead');
+      setPhotos(found);
     } catch {
       setError('Could not reach Unsplash — check your connection');
     }
@@ -110,11 +120,23 @@ export default function RecipeImageSection({
   return (
     <>
       {/* Hero image */}
-      {image && (
-        <div className="mb-6 -mt-2 rounded-2xl overflow-hidden aspect-video w-full">
+      {image && image !== failedImage && (
+        // Shares its name with the card's cover, so the photo moves between them.
+        <ViewTransition name={recipeCoverName(slug)} share="recipe-cover" default="none">
+        <div
+          className="mb-6 -mt-2 aspect-video w-full overflow-hidden rounded-2xl bg-accent-light bg-cover bg-center"
+          style={preview && image === initialImage ? { backgroundImage: `url(${JSON.stringify(preview)})` } : undefined}
+        >
+          {/*
+            The (empty) onLoad matters: React holds a view transition until
+            every plain <img> in the incoming page has loaded, which showed the
+            loading skeleton for half a second before each recipe. An image
+            with a load handler is left to arrive on its own, over the preview.
+          */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={image} alt={recipeName} className="w-full h-full object-cover" />
+          <img src={image} alt={recipeName} onLoad={ignoreLoad} onError={() => setFailedImage(image)} className="w-full h-full object-cover" />
         </div>
+        </ViewTransition>
       )}
 
       {/* Admin controls */}

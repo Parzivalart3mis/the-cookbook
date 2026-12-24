@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { ArrowLeft } from 'lucide-react';
+import { useAuth } from '@clerk/nextjs';
 
 const ease = [0.22, 1, 0.36, 1] as const;
 
@@ -45,10 +46,14 @@ export function MotionItem({
 }
 
 export function BackLink() {
+  // "/" is the signed-in home; it redirects everyone else to the landing page,
+  // so signed-out visitors go back to the public browse route instead.
+  const { isSignedIn } = useAuth();
+
   return (
     <motion.div variants={item} className="mb-10">
       <Link
-        href="/"
+        href={isSignedIn ? '/' : '/recipes'}
         className="group inline-flex items-center gap-1.5 text-sm text-ink-muted hover:text-accent transition-colors duration-150"
       >
         <motion.span
