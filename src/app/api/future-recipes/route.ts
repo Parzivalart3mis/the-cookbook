@@ -1,5 +1,6 @@
 import { auth } from '@clerk/nextjs/server';
 import { db } from '@/lib/db';
+import { readJsonObject, badJson, boundedString } from '@/lib/request';
 
 export async function GET() {
   const { userId } = await auth();
@@ -24,8 +25,10 @@ export async function POST(req: Request) {
   const { userId } = await auth();
   if (!userId) return Response.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const { name } = await req.json();
-  if (!name?.trim()) return Response.json({ error: 'name required' }, { status: 400 });
+  const body = await readJsonObject(req);
+  if (!body) return badJson();
+  const name = boundedString(body.name, 300);
+  if (!name?.trim()) return Response.json({ error: 'A name of up to 300 characters is required.' }, { status: 400 });
 
   const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
   await db.execute({
@@ -40,7 +43,10 @@ export async function PATCH(req: Request) {
   const { userId } = await auth();
   if (!userId) return Response.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const { id, done } = await req.json();
+  const body = await readJsonObject(req);
+  if (!body) return badJson();
+  const { id, done } = body;
+  if (typeof id !== 'string' || !id) return Response.json({ error: 'id required' }, { status: 400 });
   await db.execute({
     sql: 'UPDATE future_recipes SET done = ? WHERE id = ? AND user_id = ?',
     args: [done ? 1 : 0, id, userId],

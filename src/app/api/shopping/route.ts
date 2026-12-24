@@ -1,5 +1,29 @@
 import { auth } from '@clerk/nextjs/server';
 import { db } from '@/lib/db';
+import { readJsonObject, badJson, boundedString } from '@/lib/request';
+
+type NewItem = { id: string; text: string; category: string; recipeName: string };
+
+const MAX_ITEMS = 500;
+
+/** Every field a string of sensible length, or the whole list is rejected. */
+function parseItems(value: unknown): NewItem[] | null {
+  if (!Array.isArray(value) || value.length > MAX_ITEMS) return null;
+  const items: NewItem[] = [];
+  for (const raw of value) {
+    if (raw === null || typeof raw !== 'object') return null;
+    const { id, text, category, recipeName } = raw as Record<string, unknown>;
+    const item = {
+      id: boundedString(id, 100),
+      text: boundedString(text, 500),
+      category: boundedString(category, 100),
+      recipeName: boundedString(recipeName, 300),
+    };
+    if (!item.id || item.text === null || item.category === null || item.recipeName === null) return null;
+    items.push(item as NewItem);
+  }
+  return items;
+}
 
 export async function GET() {
   const { userId } = await auth();
@@ -25,13 +49,20 @@ export async function POST(req: Request) {
   const { userId } = await auth();
   if (!userId) return Response.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const { items } = await req.json() as { items: { id: string; text: string; category: string; recipeName: string }[] };
+  const body = await readJsonObject(req);
+  if (!body) return badJson();
+  const items = parseItems(body.items);
+  if (!items) return Response.json({ error: `items must be a list of up to ${MAX_ITEMS} shopping items.` }, { status: 400 });
 
-  for (const item of items) {
-    await db.execute({
-      sql: 'INSERT OR IGNORE INTO shopping_items (id, user_id, text, category, recipe_name) VALUES (?, ?, ?, ?, ?)',
-      args: [item.id, userId, item.text, item.category, item.recipeName],
-    });
+  // One round trip for the whole list instead of one per item.
+  if (items.length > 0) {
+    await db.batch(
+      items.map(item => ({
+        sql: 'INSERT OR IGNORE INTO shopping_items (id, user_id, text, category, recipe_name) VALUES (?, ?, ?, ?, ?)',
+        args: [item.id, userId, item.text, item.category, item.recipeName],
+      })),
+      'write',
+    );
   }
 
   return Response.json({ ok: true });
@@ -41,7 +72,10 @@ export async function PATCH(req: Request) {
   const { userId } = await auth();
   if (!userId) return Response.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const { id, checked } = await req.json();
+  const body = await readJsonObject(req);
+  if (!body) return badJson();
+  const { id, checked } = body;
+  if (typeof id !== 'string' || !id) return Response.json({ error: 'id required' }, { status: 400 });
   await db.execute({
     sql: 'UPDATE shopping_items SET checked = ? WHERE id = ? AND user_id = ?',
     args: [checked ? 1 : 0, id, userId],

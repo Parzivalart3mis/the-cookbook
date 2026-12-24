@@ -1,6 +1,7 @@
 import { canonicalRecipeKey, recipeReferenceKeys, keyPlaceholders } from '@/lib/recipe-identity';
 import { auth } from '@clerk/nextjs/server';
 import { db } from '@/lib/db';
+import { readJsonObject, badJson, boundedString } from '@/lib/request';
 
 export async function GET() {
   const { userId } = await auth();
@@ -25,8 +26,10 @@ export async function POST(req: Request) {
   const { userId } = await auth();
   if (!userId) return Response.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const { slug } = await req.json();
-  if (typeof slug !== 'string' || !slug || slug.length > 200) return Response.json({ error: 'A recipe reference is required.' }, { status: 400 });
+  const body = await readJsonObject(req);
+  if (!body) return badJson();
+  const slug = boundedString(body.slug, 200);
+  if (!slug) return Response.json({ error: 'A recipe reference is required.' }, { status: 400 });
   const cookedAt = new Date().toISOString();
 
   await db.execute({

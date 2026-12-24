@@ -1,5 +1,6 @@
 import { auth } from '@clerk/nextjs/server';
 import { aiErrorResponse, generateJson } from '@/lib/gemini';
+import { readJsonObject, badJson, boundedString } from '@/lib/request';
 
 export const maxDuration = 30;
 
@@ -28,8 +29,11 @@ export async function POST(req: Request) {
   if (!userId) return Response.json({ error: 'Unauthorized' }, { status: 401 });
   const requestId = crypto.randomUUID();
 
-  const { ingredient, recipeName } = await req.json() as { ingredient: string; recipeName: string };
-  if (!ingredient?.trim()) return Response.json({ error: 'ingredient required' }, { status: 400 });
+  const body = await readJsonObject(req);
+  if (!body) return badJson();
+  const ingredient = boundedString(body.ingredient, 300);
+  if (!ingredient?.trim()) return Response.json({ error: 'An ingredient of up to 300 characters is required.' }, { status: 400 });
+  const recipeName = typeof body.recipeName === 'string' ? body.recipeName.slice(0, 300) : '';
 
   try {
     const data = await generateJson<{ substitutes: { name: string; note: string }[] }>({

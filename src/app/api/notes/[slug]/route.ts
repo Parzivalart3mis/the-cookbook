@@ -1,6 +1,7 @@
 import { canonicalRecipeKey, recipeReferenceKeys, keyPlaceholders } from '@/lib/recipe-identity';
 import { auth } from '@clerk/nextjs/server';
 import { db } from '@/lib/db';
+import { readJsonObject, badJson } from '@/lib/request';
 
 export async function GET(_req: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { userId } = await auth();
@@ -30,7 +31,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
   if (!userId) return Response.json({ error: 'Unauthorized' }, { status: 401 });
 
   const { slug } = await params;
-  const { text } = await req.json();
+  const body = await readJsonObject(req);
+  if (!body) return badJson();
+  const { text } = body;
   if (typeof text !== 'string' || text.length > 100_000) return Response.json({ error: 'A note of up to 100,000 characters is required.' }, { status: 400 });
   const savedAt = new Date().toISOString();
 

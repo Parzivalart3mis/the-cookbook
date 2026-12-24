@@ -1,5 +1,6 @@
 import { auth } from '@clerk/nextjs/server';
 import { aiErrorResponse, generateJson } from '@/lib/gemini';
+import { readJsonObject, badJson, boundedString } from '@/lib/request';
 
 export const maxDuration = 60;
 
@@ -9,15 +10,39 @@ const DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'
 type Day = (typeof DAYS)[number];
 type Plan = Record<Day, { slug: string; name: string } | null>;
 
+const MAX_RECIPES = 300;
+
+const label = (v: unknown) => (typeof v === 'string' ? v.slice(0, 60) : '');
+const minutes = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null);
+const labels = (v: unknown) => (Array.isArray(v) ? v.slice(0, 12).map(label).filter(Boolean) : []);
+
+/** The list goes into the prompt and the response schema, so it is checked and capped. */
+function parseRecipes(value: unknown): RecipeInfo[] | null {
+  if (!Array.isArray(value) || value.length > MAX_RECIPES) return null;
+  const recipes: RecipeInfo[] = [];
+  for (const raw of value) {
+    if (raw === null || typeof raw !== 'object') return null;
+    const r = raw as Record<string, unknown>;
+    const slug = boundedString(r.slug, 200);
+    const name = boundedString(r.name, 300);
+    if (!slug || !name) return null;
+    recipes.push({ slug, name, prepTime: minutes(r.prepTime), cookTime: minutes(r.cookTime), tags: labels(r.tags), mealTypes: labels(r.mealTypes) });
+  }
+  return recipes;
+}
+
 export async function POST(req: Request) {
   const { userId } = await auth();
   if (!userId) return Response.json({ error: 'Unauthorized' }, { status: 401 });
   const requestId = crypto.randomUUID();
   const deadline = Date.now() + (maxDuration - 5) * 1000;
 
-  const { preferences, recipes } = await req.json() as { preferences: string; recipes: RecipeInfo[] };
+  const body = await readJsonObject(req);
+  if (!body) return badJson();
+  const preferences = boundedString(body.preferences, 1000);
+  const recipes = parseRecipes(body.recipes);
   if (!preferences?.trim() || !recipes?.length) {
-    return Response.json({ error: 'preferences and recipes required' }, { status: 400 });
+    return Response.json({ error: `Preferences (up to 1,000 characters) and up to ${MAX_RECIPES} recipes are required.` }, { status: 400 });
   }
 
   const recipeList = recipes

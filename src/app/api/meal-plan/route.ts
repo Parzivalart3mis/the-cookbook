@@ -1,6 +1,7 @@
 import { canonicalRecipeKey } from '@/lib/recipe-identity';
 import { auth } from '@clerk/nextjs/server';
 import { db } from '@/lib/db';
+import { readJsonObject, badJson, boundedString } from '@/lib/request';
 
 export async function GET(req: Request) {
   const { userId } = await auth();
@@ -29,10 +30,30 @@ export async function POST(req: Request) {
   const { userId } = await auth();
   if (!userId) return Response.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const { id, slug, name, day, weekStart } = await req.json();
+  const body = await readJsonObject(req);
+  if (!body) return badJson();
+  const id = boundedString(body.id, 100);
+  const slug = boundedString(body.slug, 200);
+  const name = boundedString(body.name, 300);
+  const day = boundedString(body.day, 20);
+  const weekStart = boundedString(body.weekStart, 10);
+  if (!id || !slug || !name || !day || !weekStart || !/^\d{4}-\d{2}-\d{2}$/.test(weekStart)) {
+    return Response.json({ error: 'id, slug, name, day and weekStart (YYYY-MM-DD) are required.' }, { status: 400 });
+  }
 
+  // `id` comes from the client and is the table's only key. INSERT OR REPLACE
+  // let one account overwrite (and take over) another account's entry by
+  // sending its id; the WHERE makes a clash with someone else's row a no-op.
   await db.execute({
-    sql: 'INSERT OR REPLACE INTO meal_plan (id, user_id, recipe_slug, recipe_name, day, week_start, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    sql: `INSERT INTO meal_plan (id, user_id, recipe_slug, recipe_name, day, week_start, created_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(id) DO UPDATE SET
+            recipe_slug = excluded.recipe_slug,
+            recipe_name = excluded.recipe_name,
+            day = excluded.day,
+            week_start = excluded.week_start,
+            created_at = excluded.created_at
+          WHERE meal_plan.user_id = excluded.user_id`,
     args: [id, userId, canonicalRecipeKey(slug), name, day, weekStart, new Date().toISOString()],
   });
 

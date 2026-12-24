@@ -1,6 +1,7 @@
 import { canonicalRecipeKey, recipeReferenceKeys, keyPlaceholders } from '@/lib/recipe-identity';
 import { auth } from '@clerk/nextjs/server';
 import { db } from '@/lib/db';
+import { readJsonObject, badJson, boundedString } from '@/lib/request';
 
 export async function GET() {
   const { userId } = await auth();
@@ -25,12 +26,19 @@ export async function POST(req: Request) {
   const { userId } = await auth();
   if (!userId) return Response.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const { slug, name, prepTime, cookTime } = await req.json();
-  if (typeof slug !== 'string' || !slug || slug.length > 200) return Response.json({ error: 'A recipe reference is required.' }, { status: 400 });
-  if (typeof name !== 'string' || !name.trim() || ![prepTime, cookTime].every(n => n == null || (typeof n === 'number' && Number.isFinite(n) && n >= 0))) return Response.json({ error: 'Invalid recipe details.' }, { status: 400 });
+  const body = await readJsonObject(req);
+  if (!body) return badJson();
+  const slug = boundedString(body.slug, 200);
+  const name = boundedString(body.name, 300);
+  const minutes = (v: unknown): number | null | undefined =>
+    v == null ? null : typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : undefined;
+  const prepTime = minutes(body.prepTime);
+  const cookTime = minutes(body.cookTime);
+  if (!slug) return Response.json({ error: 'A recipe reference is required.' }, { status: 400 });
+  if (!name?.trim() || prepTime === undefined || cookTime === undefined) return Response.json({ error: 'Invalid recipe details.' }, { status: 400 });
   await db.execute({
     sql: `INSERT INTO meal_queue (user_id, slug, name, prep_time, cook_time) VALUES (?, ?, ?, ?, ?) ON CONFLICT(user_id, slug) DO UPDATE SET name = excluded.name, prep_time = excluded.prep_time, cook_time = excluded.cook_time`,
-    args: [userId, canonicalRecipeKey(slug), name, prepTime ?? null, cookTime ?? null],
+    args: [userId, canonicalRecipeKey(slug), name, prepTime, cookTime],
   });
 
   return Response.json({ ok: true });

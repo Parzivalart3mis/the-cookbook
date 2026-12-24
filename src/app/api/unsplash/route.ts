@@ -17,22 +17,38 @@ export async function GET(req: Request) {
   const query = searchParams.get('q');
   if (!query) return Response.json({ photos: [] });
 
-  const res = await fetch(
-    `https://api.unsplash.com/search/photos?query=${encodeURIComponent(query)}&orientation=landscape&per_page=6&content_filter=high`,
-    { headers: { Authorization: `Client-ID ${process.env.UNSPLASH_ACCESS_KEY}` } }
-  );
+  const key = process.env.UNSPLASH_ACCESS_KEY;
+  if (!key) return Response.json({ error: 'Unsplash search is not set up (UNSPLASH_ACCESS_KEY is missing).' }, { status: 503 });
 
-  if (!res.ok) return Response.json({ photos: [] });
-  const data = await res.json();
+  let results: unknown;
+  try {
+    const res = await fetch(
+      `https://api.unsplash.com/search/photos?query=${encodeURIComponent(query)}&orientation=landscape&per_page=6&content_filter=high`,
+      { headers: { Authorization: `Client-ID ${key}` }, signal: AbortSignal.timeout(10_000) }
+    );
+    if (!res.ok) {
+      // 403 with no quota left is Unsplash's hourly limit (50 searches on a demo key).
+      const limited = res.status === 429 || (res.status === 403 && res.headers.get('x-ratelimit-remaining') === '0');
+      return Response.json(
+        { error: limited ? 'Unsplash search limit reached. Try again in an hour or paste an image URL.' : `Unsplash search failed (${res.status}).` },
+        { status: 502 }
+      );
+    }
+    results = (await res.json())?.results;
+  } catch {
+    return Response.json({ error: 'Could not reach Unsplash. Try again or paste an image URL.' }, { status: 502 });
+  }
 
-  const photos = (data.results as UnsplashPhoto[]).map((p) => ({
-    id: p.id,
-    url: p.urls.regular,
-    thumb: p.urls.small,
-    photographer: p.user.name,
-    photographerUrl: p.user.links.html,
-    downloadLocation: p.links.download_location,
-  }));
+  const photos = (Array.isArray(results) ? (results as UnsplashPhoto[]) : [])
+    .filter(p => p?.urls?.regular && p?.urls?.small && p?.links?.download_location)
+    .map((p) => ({
+      id: p.id,
+      url: p.urls.regular,
+      thumb: p.urls.small,
+      photographer: p.user?.name ?? 'Unsplash',
+      photographerUrl: p.user?.links?.html ?? 'https://unsplash.com',
+      downloadLocation: p.links.download_location,
+    }));
 
   return Response.json({ photos });
 }

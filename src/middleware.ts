@@ -6,6 +6,9 @@ const isPublicRoute = createRouteMatcher([
   '/recipes',
   '/recipes/(.*)',
   '/timeline',
+  // Read by crawlers and link previews, which never sign in.
+  '/sitemap.xml',
+  '/opengraph-image(.*)',
   '/sign-in(.*)',
   '/sign-up(.*)',
 ]);

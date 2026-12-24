@@ -21,6 +21,7 @@ import { formatPantryItem, matchPantry, type PantryItem } from '@/lib/tote';
 import { youtubeSearchUrl } from '@/lib/youtube';
 import { getAllRecipes } from '@/lib/notion';
 import { dishKey, isStaple, pantryFingerprint } from '@/lib/pantry-matching';
+import { readJsonObject } from '@/lib/request';
 
 export const maxDuration = 60;
 
@@ -160,7 +161,7 @@ export async function POST(req: Request) {
   const startedAt = Date.now();
   const deadline = Date.now() + (maxDuration - 5) * 1000;
 
-  const body = (await req.json().catch(() => ({}))) as {
+  const body = ((await readJsonObject(req)) ?? {}) as {
     mode?: unknown; refine?: unknown; targets?: Partial<Targets>; cuisine?: unknown; diet?: unknown;
   };
   const mode: PantryMode = body.mode === 'protein' ? 'protein' : 'pantry';

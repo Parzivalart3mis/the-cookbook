@@ -5,7 +5,7 @@ import { useAuth } from '@clerk/nextjs';
 /** Optimistic lists share one in-flight write, rollback, and account isolation. */
 export function useAccountList<T>(endpoint: string, field: string, label: string) {
   const { userId, isLoaded: authLoaded } = useAuth();
-  const [state, setState] = useState<{ owner: string; items: T[]; error: string | null } | null>(null);
+  const [state, setState] = useState<{ owner: string; items: T[]; error: string | null; loadFailed?: boolean } | null>(null);
   const [savingOwner, setSavingOwner] = useState<string | null>(null);
   const lock = useRef<{ owner: string; token: symbol } | null>(null);
   const isLoaded = authLoaded && (!userId || state?.owner === userId);
@@ -22,7 +22,7 @@ export function useAccountList<T>(endpoint: string, field: string, label: string
         if (!Array.isArray(data[field])) throw new Error();
         if (!controller.signal.aborted) setState({ owner: userId, items: data[field], error: null });
       })
-      .catch(() => { if (!controller.signal.aborted) setState({ owner: userId, items: [], error: `Could not load ${label}. Reload to retry.` }); });
+      .catch(() => { if (!controller.signal.aborted) setState({ owner: userId, items: [], error: `Could not load ${label}. Reload to retry.`, loadFailed: true }); });
     return () => controller.abort();
   }, [authLoaded, userId, endpoint, field, label]);
 
@@ -30,7 +30,9 @@ export function useAccountList<T>(endpoint: string, field: string, label: string
     next: T[], url: string, init: RequestInit,
     confirmed?: (res: Response) => Promise<T[]>,
   ): Promise<boolean> => {
-    if (!userId || !isLoaded || state?.owner !== userId || lock.current?.owner === userId) return false;
+    // After a failed load the real list is unknown: editing the empty stand-in
+    // would show one item where the account holds many, until a reload.
+    if (!userId || !isLoaded || state?.owner !== userId || state.loadFailed || lock.current?.owner === userId) return false;
     const before = state.items;
     const token = Symbol();
     lock.current = { owner: userId, token };

@@ -13,6 +13,7 @@ import {
 } from '@/lib/kitchen-ai';
 import { getAllRecipes } from '@/lib/notion';
 import { popularVideosFor, youtubeConfigured, youtubeSearchUrl } from '@/lib/youtube';
+import { readJsonObject } from '@/lib/request';
 
 export const maxDuration = 60;
 
@@ -67,7 +68,7 @@ export async function POST(req: Request) {
   // Leaves 20 s of maxDuration for the YouTube lookups that run after Gemini.
   const deadline = Date.now() + (maxDuration - 20) * 1000;
 
-  const body = (await req.json().catch(() => ({}))) as { refine?: unknown; cuisine?: unknown; diet?: unknown };
+  const body = ((await readJsonObject(req)) ?? {}) as { refine?: unknown; cuisine?: unknown; diet?: unknown };
   const refine = cleanRefine(body.refine);
   const cuisine = cleanCuisine(body.cuisine);
   const diet = cleanDiet(body.diet);
